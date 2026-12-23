@@ -364,7 +364,7 @@ impl RendezvousMediator {
                 && !crate::platform::installing_service()
             {
                 let mut futs = Vec::new();
-                let servers = Config::get_rendezvous_servers();
+                let servers = servers_to_register();
                 SHOULD_EXIT.store(false, Ordering::SeqCst);
                 MANUAL_RESTARTED.store(false, Ordering::SeqCst);
                 for host in servers.clone() {
@@ -1411,6 +1411,18 @@ impl RendezvousMediator {
     }
 }
 
+/// Every connection by ID, punched or relayed, is announced by a rendezvous server this device is
+/// registered with, so registering with none leaves `direct_server` as the only way in.
+fn servers_to_register() -> Vec<String> {
+    if option2bool(
+        OPTION_ALLOW_ONLY_DIRECT_ACCESS,
+        &Config::get_option(OPTION_ALLOW_ONLY_DIRECT_ACCESS),
+    ) {
+        return Vec::new();
+    }
+    Config::get_rendezvous_servers()
+}
+
 fn get_direct_port() -> i32 {
     let mut port = Config::get_option("direct-access-port")
         .parse::<i32>()
@@ -1980,6 +1992,21 @@ mod tests {
             "refreshed-relay.example",
             past_again
         ));
+    }
+
+    #[test]
+    fn direct_access_only_registers_with_no_server() {
+        let set = |value: &str| {
+            super::Config::set_option(
+                super::OPTION_ALLOW_ONLY_DIRECT_ACCESS.to_owned(),
+                value.to_owned(),
+            )
+        };
+        set("Y");
+        let direct_only = super::servers_to_register();
+        set("");
+        assert!(direct_only.is_empty());
+        assert!(!super::servers_to_register().is_empty());
     }
 
     // Answers that all take over a second: the first has to count, or no latency is ever

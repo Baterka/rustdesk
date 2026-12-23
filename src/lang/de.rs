@@ -837,5 +837,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("IP blacklisting", "IP-Sperrliste"),
         ("ip_blacklist_tip", "Gesperrte IPs und CIDR-Subnetze werden auch dann blockiert, wenn sie auf der Whitelist stehen."),
         ("Use IP blacklisting", "IP-Sperrliste verwenden"),
+        ("Direct IP access only", "Nur direkter IP-Zugriff"),
+        ("direct-ip-access-only-tip", "Wenn aktiviert, registriert sich dieses Gerät nicht beim ID-Server und ist daher nur über seine IP-Adresse erreichbar. Sie können sich weiterhin per ID mit anderen Geräten verbinden."),
     ].iter().cloned().collect();
 }

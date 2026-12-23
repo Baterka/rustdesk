@@ -837,5 +837,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("IP blacklisting", ""),
         ("ip_blacklist_tip", ""),
         ("Use IP blacklisting", "Përdor listën e adresave IP të bllokuara"),
+        ("Direct IP access only", ""),
+        ("direct-ip-access-only-tip", ""),
     ].iter().cloned().collect();
 }

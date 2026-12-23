@@ -1571,6 +1571,16 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
 
         return tmpWrapper();
       }(),
+      // Shown while it is on even without direct IP access: nobody can connect then.
+      if (mainGetBoolOptionSync(kOptionDirectServer) ||
+          mainGetBoolOptionSync(kOptionAllowOnlyDirectAccess))
+        _OptionCheckBox(
+                context, 'Direct IP access only', kOptionAllowOnlyDirectAccess,
+                update: update,
+                enabled: !locked,
+                trailing:
+                    const InfoTooltipIcon(tipKey: 'direct-ip-access-only-tip'))
+            .marginOnly(left: _kContentHSubMargin - _kCheckBoxLeftMargin - 5),
     ];
   }
 

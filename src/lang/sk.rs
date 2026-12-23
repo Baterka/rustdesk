@@ -837,5 +837,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("IP blacklisting", ""),
         ("ip_blacklist_tip", ""),
         ("Use IP blacklisting", "Použiť zoznam blokovaných IP adries"),
+        ("Direct IP access only", "Iba priamy prístup cez IP"),
+        ("direct-ip-access-only-tip", "Po zapnutí sa toto zariadenie neregistruje na ID serveri, takže sa k nemu ostatní pripoja iba cez jeho IP adresu. Vy sa k ostatným zariadeniam cez ID pripojiť môžete."),
     ].iter().cloned().collect();
 }

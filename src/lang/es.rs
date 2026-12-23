@@ -837,5 +837,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("IP blacklisting", "Lista de bloqueo de IP"),
         ("ip_blacklist_tip", "Las IP y subredes CIDR bloqueadas se deniegan incluso si están en la lista blanca."),
         ("Use IP blacklisting", "Usar la lista de bloqueo de IP"),
+        ("Direct IP access only", ""),
+        ("direct-ip-access-only-tip", ""),
     ].iter().cloned().collect();
 }
