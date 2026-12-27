@@ -35,6 +35,7 @@ class OnlineStatusWidget extends StatefulWidget {
 class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
   final _svcStopped = Get.find<RxBool>(tag: 'stop-service');
   final _svcIsUsingPublicServer = true.obs;
+  final _directAccessOnly = false.obs;
   Timer? _updateTimer;
 
   double get em => 14.0;
@@ -82,6 +83,7 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
           child: Offstage(
             offstage: !(!_svcStopped.value &&
                 stateGlobal.svcStatus.value == SvcStatus.ready &&
+                !_directAccessOnly.value &&
                 _svcIsUsingPublicServer.value),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -155,6 +157,10 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
 
   _buildConnStatusMsg() {
     widget.onSvcStatusChanged?.call();
+    if (_directAccessOnly.value && !_svcStopped.value) {
+      return Text(translate("Direct IP access only"),
+          style: TextStyle(fontSize: em));
+    }
     return Text(
       _svcStopped.value
           ? translate("Service is not running")
@@ -171,7 +177,13 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
     final status =
         jsonDecode(await bind.mainGetConnectStatus()) as Map<String, dynamic>;
     final statusNum = status['status_num'] as int;
-    if (statusNum == 0) {
+    _directAccessOnly.value =
+        mainGetBoolOptionSync(kOptionAllowOnlyDirectAccess);
+    if (_directAccessOnly.value) {
+      stateGlobal.svcStatus.value = mainGetBoolOptionSync(kOptionDirectServer)
+          ? SvcStatus.ready
+          : SvcStatus.notReady;
+    } else if (statusNum == 0) {
       stateGlobal.svcStatus.value = SvcStatus.connecting;
     } else if (statusNum == -1) {
       stateGlobal.svcStatus.value = SvcStatus.notReady;

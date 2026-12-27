@@ -364,9 +364,11 @@ impl RendezvousMediator {
                 && !crate::platform::installing_service()
             {
                 let mut futs = Vec::new();
-                let servers = Config::get_rendezvous_servers();
+                // Clear the flags before reading the servers, or a restart in between is lost and
+                // the device stays registered although it should not be anymore.
                 SHOULD_EXIT.store(false, Ordering::SeqCst);
                 MANUAL_RESTARTED.store(false, Ordering::SeqCst);
+                let servers = servers_to_register();
                 for host in servers.clone() {
                     let server = server.clone();
                     let timeout = timeout.clone();
@@ -1411,6 +1413,18 @@ impl RendezvousMediator {
     }
 }
 
+/// Every connection by ID, punched or relayed, is announced by a rendezvous server this device is
+/// registered with, so registering with none leaves `direct_server` as the only way in.
+fn servers_to_register() -> Vec<String> {
+    if option2bool(
+        OPTION_ALLOW_ONLY_DIRECT_ACCESS,
+        &Config::get_option(OPTION_ALLOW_ONLY_DIRECT_ACCESS),
+    ) {
+        return Vec::new();
+    }
+    Config::get_rendezvous_servers()
+}
+
 fn get_direct_port() -> i32 {
     let mut port = Config::get_option("direct-access-port")
         .parse::<i32>()
@@ -1808,9 +1822,13 @@ mod tests {
     };
     use hbb_common::protobuf::Message as _;
 
+    // For the tests that request a restart: its flags are shared by the whole process.
+    static RESTART_TEST_LOCK: super::Mutex<()> = super::Mutex::const_new(());
+
     #[tokio::test]
     async fn manual_restart_interrupts_retry_wait() {
         const WAKE_TIMEOUT: Duration = Duration::from_secs(1);
+        let _lock = RESTART_TEST_LOCK.lock().await;
         let waiting = wait_for_retry(
             (CONNECT_TIMEOUT / 1000) as _,
             MANUAL_RESTART_NOTIFY.notified(),
@@ -1980,6 +1998,60 @@ mod tests {
             "refreshed-relay.example",
             past_again
         ));
+    }
+
+    // What the checkbox does, a few times over: turning the option on ends the running
+    // registration and leaves no server to go back to, turning it off registers again.
+    #[tokio::test]
+    async fn toggling_direct_access_only_leaves_and_rejoins_the_server() {
+        const WAIT_MS: u64 = 5_000;
+        fn set(value: &str) {
+            let _restart_if_changed = crate::ipc::CheckIfRestart::new();
+            super::Config::set_option(
+                super::OPTION_ALLOW_ONLY_DIRECT_ACCESS.to_owned(),
+                value.to_owned(),
+            );
+        }
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                set("");
+                MANUAL_RESTARTED.store(false, Ordering::SeqCst);
+                SHOULD_EXIT.store(false, Ordering::SeqCst);
+            }
+        }
+
+        // The option must not end up in the settings of whoever runs this.
+        crate::trusted_devices::tests::initialize_config();
+        let _lock = RESTART_TEST_LOCK.lock().await;
+        let _reset = Reset;
+        let hbbs = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let host = hbbs.local_addr().unwrap().to_string();
+        let mut buf = [0u8; 4096];
+        for off in ["", "N", ""] {
+            set(off);
+            assert!(!super::servers_to_register().is_empty());
+            SHOULD_EXIT.store(false, Ordering::SeqCst);
+            let registration = tokio::spawn(RendezvousMediator::start(
+                crate::server::new_for_test(),
+                host.clone(),
+            ));
+            let (n, _) = hbb_common::timeout(WAIT_MS, hbbs.recv_from(&mut buf))
+                .await
+                .expect("with the option off the device must register")
+                .unwrap();
+            let msg = RendezvousMessage::parse_from_bytes(&buf[..n]).unwrap();
+            assert!(msg.has_register_peer() || msg.has_register_pk());
+
+            set("Y");
+            assert!(super::servers_to_register().is_empty());
+            hbb_common::timeout(WAIT_MS, registration)
+                .await
+                .expect("turning the option on must end the registration")
+                .unwrap()
+                .unwrap();
+            while hbbs.try_recv_from(&mut buf).is_ok() {}
+        }
     }
 
     // Answers that all take over a second: the first has to count, or no latency is ever

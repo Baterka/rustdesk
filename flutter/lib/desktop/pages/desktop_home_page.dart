@@ -44,6 +44,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   var systemError = '';
   StreamSubscription? _uniLinksSubscription;
   var svcStopped = false.obs;
+  var directAccessOnly = mainGetBoolOptionSync(kOptionAllowOnlyDirectAccess);
   var watchIsCanScreenRecording = false;
   var watchIsProcessTrust = false;
   var watchIsInputMonitoring = false;
@@ -91,7 +92,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         child: loadLogo(),
       ),
       buildTip(context),
-      if (!isOutgoingOnly) buildIDBoard(context),
+      if (!isOutgoingOnly)
+        directAccessOnly
+            ? buildDirectAccessOnlyBoard(context)
+            : buildIDBoard(context),
       if (!isOutgoingOnly) buildPasswordBoard(context),
       FutureBuilder<Widget>(
         future: Future.value(
@@ -254,6 +258,33 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
+  // Instead of the ID, which reaches nobody while the device is not registered.
+  Widget buildDirectAccessOnlyBoard(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(left: 20, right: 11),
+      height: 40,
+      child: Row(
+        children: [
+          Container(
+            width: 2,
+            decoration: const BoxDecoration(color: MyTheme.accent),
+          ),
+          Expanded(
+            child: Tooltip(
+              message: translate('direct-ip-access-only-tip'),
+              child: AutoSizeText(
+                translate('Direct IP access only'),
+                style: const TextStyle(fontSize: 15),
+                maxLines: 2,
+              ),
+            ).marginOnly(left: 7),
+          ),
+          buildPopupMenu(context),
+        ],
+      ),
+    );
+  }
+
   Widget buildPopupMenu(BuildContext context) {
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
     RxBool hover = false.obs;
@@ -295,6 +326,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
     final showOneTime = model.approveMode != 'click' &&
         model.verificationMethod != kUsePermanentPassword;
+    // The one-time password is also what a direct IP connection asks for.
+    if (directAccessOnly && !showOneTime) return const Offstage();
     return Container(
       margin: EdgeInsets.only(left: 20.0, right: 16, top: 13, bottom: 13),
       child: Row(
@@ -411,7 +444,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           SizedBox(
             height: 10.0,
           ),
-          if (!isOutgoingOnly)
+          if (!isOutgoingOnly && !directAccessOnly)
             Text(
               translate("desk_tip"),
               overflow: TextOverflow.clip,
@@ -727,6 +760,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       final v = await mainGetBoolOption(kOptionStopService);
       if (v != svcStopped.value) {
         svcStopped.value = v;
+        setState(() {});
+      }
+      final directOnly = mainGetBoolOptionSync(kOptionAllowOnlyDirectAccess);
+      if (directOnly != directAccessOnly) {
+        directAccessOnly = directOnly;
         setState(() {});
       }
       if (watchIsCanScreenRecording) {
