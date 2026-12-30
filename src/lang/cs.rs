@@ -848,5 +848,12 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Take over", ""),
         ("mcp-server-tip", ""),
         ("An MCP client wants to connect to {} and take initial control. Your input is blocked until you take over. Allow?", ""),
+        ("Require encryption for direct IP access", "Vyžadovat šifrování přímého přístupu přes IP"),
+        ("require-direct-ip-encryption-tip", "Po zapnutí se přes IP adresu nepřipojí zařízení, která přímé připojení neumí šifrovat, například s oficiální nebo starší verzí."),
+        ("Confirm the remote device", "Ověřte vzdálené zařízení"),
+        ("direct-ip-new-device-tip", "K tomuto zařízení se přes IP adresu připojujete poprvé. Na vzdáleném zařízení otevřete Nastavení > O aplikaci a porovnejte otisk s tím níže. Pokračujte, jen pokud se shodují."),
+        ("direct-ip-key-changed-tip", "Toto zařízení má jiný klíč než minule. Mohl na něm být přeinstalován RustDesk, adresa už může patřit jinému zařízení, nebo může někdo připojení odposlouchávat. Na vzdáleném zařízení otevřete Nastavení > O aplikaci a porovnejte otisk s tím níže. Pokračujte, jen pokud se shodují."),
+        ("direct-ip-not-encrypted-tip", "Připojení k tomuto zařízení bylo dříve šifrované, teď ale není. Mohla na něj být nainstalována jiná verze, nebo může někdo připojení odposlouchávat. Pokračovat bez šifrování?"),
+        ("The remote device accepts only encrypted direct IP connections", "Vzdálené zařízení přijímá přes IP pouze šifrovaná připojení"),
     ].iter().cloned().collect();
 }

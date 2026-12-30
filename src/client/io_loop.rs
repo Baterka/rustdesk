@@ -8,6 +8,7 @@ use crate::{
         QualityStatus, MILLI1, SEC30,
     },
     common::get_default_sound_input,
+    direct_ip,
     ui_session_interface::{InvokeUiSession, Session},
 };
 
@@ -107,6 +108,10 @@ pub struct Remote<T: InvokeUiSession> {
     sent_close_reason: bool,
     cursor_dedupe: CursorDedupe,
     trusted_device: crate::trusted_devices::client::Session,
+    // The device on an encrypted direct IP connection, and what it sent while the user had to
+    // confirm it.
+    direct_ip: Option<direct_ip::Peer>,
+    direct_ip_kept: Vec<hbb_common::bytes::BytesMut>,
 }
 
 #[derive(Default)]
@@ -162,6 +167,8 @@ impl<T: InvokeUiSession> Remote<T> {
             sent_close_reason: false,
             cursor_dedupe: Default::default(),
             trusted_device: Default::default(),
+            direct_ip: None,
+            direct_ip_kept: Vec::new(),
         }
     }
 
@@ -313,7 +320,13 @@ impl<T: InvokeUiSession> Remote<T> {
                                             self.handler.update_received(true);
                                         }
                                         self.data_count.fetch_add(bytes.len(), Ordering::Relaxed);
-                                        if !self.handle_msg_from_peer(bytes, &mut peer).await {
+                                        let mut go_on = self.handle_msg_from_peer(bytes, &mut peer).await;
+                                        for bytes in std::mem::take(&mut self.direct_ip_kept) {
+                                            go_on = go_on && self.handle_msg_from_peer(&bytes, &mut peer).await;
+                                        }
+                                        // The user may have taken long to confirm the device.
+                                        last_recv_time = Instant::now();
+                                        if !go_on {
                                             break
                                         }
                                     }
@@ -1760,6 +1773,25 @@ impl<T: InvokeUiSession> Remote<T> {
 
     async fn handle_msg_from_peer(&mut self, data: &[u8], peer: &mut Stream) -> bool {
         if let Ok(msg_in) = Message::parse_from_bytes(&data) {
+            if let Some(device) = self.direct_ip.as_mut() {
+                match device
+                    .check(
+                        &msg_in,
+                        &self.handler,
+                        &mut self.receiver,
+                        Some(peer),
+                        &mut self.direct_ip_kept,
+                    )
+                    .await
+                {
+                    direct_ip::Verdict::Handle => {}
+                    direct_ip::Verdict::Ignore => return true,
+                    direct_ip::Verdict::Close => {
+                        self.send_close_reason(peer, "").await;
+                        return false;
+                    }
+                }
+            }
             match msg_in.union {
                 Some(message::Union::VideoFrame(vf)) => {
                     if !self.first_frame {
@@ -1794,7 +1826,33 @@ impl<T: InvokeUiSession> Remote<T> {
                         }
                     }
                 }
-                Some(message::Union::Hash(hash)) => {
+                Some(message::Union::Hash(mut hash)) => {
+                    match direct_ip::on_hash(
+                        &mut hash,
+                        &self.handler,
+                        &mut self.receiver,
+                        peer,
+                        &mut self.direct_ip_kept,
+                    )
+                    .await
+                    {
+                        Ok(direct_ip::Outcome::Encrypted(device)) => {
+                            self.handler.set_connection_type(true, true, "TCP");
+                            if self.handler.is_default() || self.handler.is_view_camera() {
+                                self.handler.set_fingerprint(device.fingerprint());
+                            }
+                            self.direct_ip = Some(device);
+                        }
+                        Ok(direct_ip::Outcome::Unchanged) => {}
+                        Ok(direct_ip::Outcome::Closed) => {
+                            self.send_close_reason(peer, "").await;
+                            return false;
+                        }
+                        Err(err) => {
+                            self.handler.on_establish_connection_error(err.to_string());
+                            return false;
+                        }
+                    }
                     if !self
                         .handler
                         .handle_hash(

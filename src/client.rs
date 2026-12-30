@@ -3631,6 +3631,11 @@ impl LoginConfigHandler {
         msg_out
     }
 
+    /// The hashed password of the last login, which is not the saved one.
+    pub(crate) fn last_password(&self) -> Vec<u8> {
+        self.password.clone()
+    }
+
     pub fn get_option(&self, k: &str) -> String {
         if let Some(v) = self.config.options.get(k) {
             v.clone()
@@ -4849,10 +4854,7 @@ pub async fn handle_hash(
         }
         Vec::new()
     } else {
-        let mut hasher = Sha256::new();
-        hasher.update(&password);
-        hasher.update(&hash.challenge);
-        hasher.finalize()[..].into()
+        crate::direct_ip::login_password(&password, &hash)
     };
 
     if request_approval {
@@ -4969,10 +4971,7 @@ pub async fn handle_login_from_ui(
         res[..].into()
     };
     lc.write().unwrap().password = hash_password.clone();
-    let mut hasher2 = Sha256::new();
-    hasher2.update(&hash_password[..]);
-    hasher2.update(&lc.read().unwrap().hash.challenge);
-    hash_password = hasher2.finalize()[..].to_vec();
+    hash_password = crate::direct_ip::login_password(&hash_password, &lc.read().unwrap().hash);
 
     send_login(
         lc.clone(),

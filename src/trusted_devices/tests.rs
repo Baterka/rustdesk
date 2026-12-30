@@ -63,6 +63,25 @@ async fn begin_enrollment() -> host::Attempt {
     attempt
 }
 
+/// Such a login proves the password differently, and only for its own connection.
+async fn encrypted_direct_ip_login_is_trusted(token: &[u8]) {
+    let login = |used_on: u8| {
+        let mut proof = proof(PASSWORD, token);
+        let h1 = hbb_common::config::compute_permanent_password_h1(PASSWORD, &proof.salt);
+        let hash = base::message_proto::Hash {
+            challenge: proof.challenge.clone(),
+            direct_ip_binding: vec![used_on; 32].into(),
+            ..Default::default()
+        };
+        proof.password = crate::direct_ip::login_password(&h1, &hash);
+        proof.direct_ip_binding = vec![1; 32];
+        proof
+    };
+    let (_, valid, _) = host::begin(login(1)).await.unwrap().unwrap();
+    assert!(valid);
+    assert!(host::begin(login(2)).await.is_err());
+}
+
 async fn is_trusted(token: &[u8]) -> bool {
     let (_, valid, _) = host::begin(proof(PASSWORD, token)).await.unwrap().unwrap();
     valid
@@ -78,6 +97,8 @@ fn legacy_proof(hwid: &[u8], info: &DeviceInfo, supports_v2: bool) -> host::Logi
 
 #[hbb_common::tokio::test]
 async fn password_and_configuration_revocation_gate_real_persisted_grants() {
+    // Other tests log in with these settings.
+    let _serial = crate::server::unauthorized_tests_lock();
     let mut options = configure();
     #[cfg(windows)]
     crate::ipc::config_tests::ipc_preserves_reg_recovery()
@@ -96,6 +117,7 @@ async fn password_and_configuration_revocation_gate_real_persisted_grants() {
     let trusted = trusted.unwrap();
     assert!(valid);
     trusted.check().await.unwrap();
+    encrypted_direct_ip_login_is_trusted(&token).await;
     configuration::encrypted_store_preserves_grants(&token).await;
     configuration::renewal_preserves_authorization(&token).await;
     let pending = begin_enrollment().await;

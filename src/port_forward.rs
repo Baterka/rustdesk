@@ -1,6 +1,7 @@
 use std::sync::{Arc, RwLock};
 
 use crate::client::*;
+use crate::direct_ip::{Outcome, Verdict};
 use crate::port_forward_mux::{Claim, Tunnel, CHANNEL_WINDOW};
 use hbb_common::{
     allow_err, bail,
@@ -190,6 +191,7 @@ async fn connect_and_login(
     let mut received = false;
     let mut challenge = None;
     let mut pending_login = None;
+    let mut direct_ip: Option<crate::direct_ip::Peer> = None;
 
     let _keep_it = hc_connection(feedback, rendezvous_server, token).await;
 
@@ -205,8 +207,27 @@ async fn connect_and_login(
                         interface.update_received(true);
                     }
                     let msg_in = Message::parse_from_bytes(&bytes)?;
+                    if let Some(peer) = &mut direct_ip {
+                        // Nothing is read meanwhile: it may be the forwarded data already.
+                        match peer.check(&msg_in, &interface, ui_receiver, None, &mut Vec::new()).await {
+                            Verdict::Handle => {}
+                            Verdict::Ignore => continue,
+                            Verdict::Close => {
+                                *close_port_forward = true;
+                                return Ok(None);
+                            }
+                        }
+                    }
                     match msg_in.union {
-                        Some(message::Union::Hash(hash)) => {
+                        Some(message::Union::Hash(mut hash)) => {
+                            direct_ip = match crate::direct_ip::on_hash(&mut hash, &interface, ui_receiver, &mut stream, &mut Vec::new()).await? {
+                                Outcome::Encrypted(peer) => Some(peer),
+                                Outcome::Unchanged => None,
+                                Outcome::Closed => {
+                                    *close_port_forward = true;
+                                    return Ok(None);
+                                }
+                            };
                             challenge = Some(hash.clone());
                             if !hash_arrived(&interface, password, hash, pending_login.take(), remote_host, remote_port, false, &mut trust, &mut stream).await {
                                 return Ok(None);
@@ -445,6 +466,7 @@ async fn connect_and_login_mux(
     let mut received = false;
     let mut challenge = None;
     let mut pending_login = None;
+    let mut direct_ip: Option<crate::direct_ip::Peer> = None;
 
     let _keep_it = hc_connection(feedback, rendezvous_server, token).await;
 
@@ -460,8 +482,27 @@ async fn connect_and_login_mux(
                         interface.update_received(true);
                     }
                     let msg_in = Message::parse_from_bytes(&bytes)?;
+                    if let Some(peer) = &mut direct_ip {
+                        // Nothing is read meanwhile: it may be the forwarded data already.
+                        match peer.check(&msg_in, &interface, ui_receiver, None, &mut Vec::new()).await {
+                            Verdict::Handle => {}
+                            Verdict::Ignore => continue,
+                            Verdict::Close => {
+                                *close_port_forward = true;
+                                return Ok(None);
+                            }
+                        }
+                    }
                     match msg_in.union {
-                        Some(message::Union::Hash(hash)) => {
+                        Some(message::Union::Hash(mut hash)) => {
+                            direct_ip = match crate::direct_ip::on_hash(&mut hash, &interface, ui_receiver, &mut stream, &mut Vec::new()).await? {
+                                Outcome::Encrypted(peer) => Some(peer),
+                                Outcome::Unchanged => None,
+                                Outcome::Closed => {
+                                    *close_port_forward = true;
+                                    return Ok(None);
+                                }
+                            };
                             challenge = Some(hash.clone());
                             if !hash_arrived(&interface, password, hash, pending_login.take(), remote_host, remote_port, true, &mut trust, &mut stream).await {
                                 return Ok(None);

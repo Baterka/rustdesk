@@ -848,5 +848,12 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Take over", ""),
         ("mcp-server-tip", ""),
         ("An MCP client wants to connect to {} and take initial control. Your input is blocked until you take over. Allow?", ""),
+        ("Require encryption for direct IP access", ""),
+        ("require-direct-ip-encryption-tip", ""),
+        ("Confirm the remote device", ""),
+        ("direct-ip-new-device-tip", ""),
+        ("direct-ip-key-changed-tip", ""),
+        ("direct-ip-not-encrypted-tip", ""),
+        ("The remote device accepts only encrypted direct IP connections", ""),
     ].iter().cloned().collect();
 }

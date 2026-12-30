@@ -47,6 +47,7 @@ mod flutter_mcp;
 mod mcp_stdio;
 use common::*;
 mod auth_2fa;
+mod direct_ip;
 mod trusted_devices;
 #[cfg(not(target_os = "ios"))]
 mod clipboard;
