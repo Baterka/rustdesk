@@ -1,7 +1,7 @@
 use super::policy;
 pub(crate) use super::policy::uses_windows_host_profile;
 pub use super::policy::{changes_authentication, update_options};
-use base::config::keys;
+use base::{config::keys, message_proto::Hash};
 use hbb_common::{
     anyhow::{anyhow, Context},
     bail,
@@ -287,9 +287,18 @@ impl Snapshot {
         let h1 = self
             .h1
             .ok_or_else(|| anyhow!("Permanent password is unavailable for trusted devices"))?;
-        let mut material = h1.to_vec();
-        material.extend_from_slice(proof.challenge.as_bytes());
-        if self.salt != proof.salt || !utils::memcmp(&sha256::hash(&material).0, &proof.password) {
+        let expected = crate::direct_ip::login_password(
+            &h1,
+            &Hash {
+                challenge: proof.challenge.clone(),
+                direct_ip_binding: proof.direct_ip_binding.clone().into(),
+                ..Default::default()
+            },
+        );
+        if self.salt != proof.salt
+            || expected.is_empty()
+            || !utils::memcmp(&expected, &proof.password)
+        {
             bail!(
                 "Trusted-device password configuration changed; reconnect and authenticate again"
             );

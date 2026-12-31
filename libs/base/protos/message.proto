@@ -152,6 +152,8 @@ message LoginResponse {
   bool enable_trusted_devices = 3;
   bool trusted_device_v2_supported = 4;
   bytes trusted_device_v2_token = 5;
+  // On an encrypted direct IP connection: the controlled side knows the password too.
+  bytes direct_ip_proof = 6;
 }
 
 message TouchScaleUpdate {
@@ -333,6 +335,19 @@ message CursorPosition {
 message Hash {
   string salt = 1;
   string challenge = 2;
+  DirectIpKeyOffer direct_ip_offer = 3;
+  // Set by the controller for itself, never read from the wire: the encrypted direct IP
+  // connection this challenge is answered on.
+  bytes direct_ip_binding = 4;
+}
+
+// A direct IP connection has no rendezvous server to vouch for the controlled side's key, so it
+// sends the key itself. A controller that knows this answers with `PublicKey`.
+message DirectIpKeyOffer {
+  // The permanent signing key of the device.
+  bytes identity = 1;
+  // `IdPk` without the ID, signed with `identity`.
+  bytes signed_key = 2;
 }
 
 enum ClipboardFormat {

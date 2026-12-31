@@ -299,5 +299,12 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("IP blacklisting", "IP ব্ল্যাকলিস্টিং"),
         ("ip_blacklist_tip", "ব্লক করা IP ও CIDR সাবনেট হোয়াইটলিস্টে থাকলেও প্রবেশ করতে পারবে না।"),
         ("Use IP blacklisting", "IP ব্ল্যাকলিস্টিং ব্যবহার করুন"),
+        ("Require encryption for direct IP access", ""),
+        ("require-direct-ip-encryption-tip", ""),
+        ("Confirm the remote device", ""),
+        ("direct-ip-new-device-tip", ""),
+        ("direct-ip-key-changed-tip", ""),
+        ("direct-ip-not-encrypted-tip", ""),
+        ("The remote device accepts only encrypted direct IP connections", ""),
     ].iter().cloned().collect();
 }

@@ -91,6 +91,7 @@ pub struct ConnectionMeta {
     pub control_permissions: Option<ControlPermissions>,
     pub controlled_context: Option<ControlledContext>,
     pub is_kcp: bool,
+    pub is_direct_ip: bool,
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -120,6 +121,15 @@ pub struct Server {
 
 pub type ServerPtr = Arc<RwLock<Server>>;
 pub type ServerPtrWeak = Weak<RwLock<Server>>;
+
+/// The registry of connections before login is process-global and the harness runs tests in
+/// parallel threads, so every test that admits connections holds this first; a poisoned lock is
+/// still a lock.
+#[cfg(test)]
+pub(crate) fn unauthorized_tests_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 #[cfg(test)]
 pub fn new_for_test() -> ServerPtr {

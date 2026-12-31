@@ -1600,6 +1600,13 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
 
         return tmpWrapper();
       }(),
+      if (mainGetBoolOptionSync(kOptionDirectServer))
+        _OptionCheckBox(context, 'Require encryption for direct IP access',
+                kOptionAllowOnlyEncryptedDirectAccess,
+                enabled: !locked,
+                trailing: const InfoTooltipIcon(
+                    tipKey: 'require-direct-ip-encryption-tip'))
+            .marginOnly(left: _kContentHSubMargin - _kCheckBoxLeftMargin - 5),
     ];
   }
 

@@ -9,6 +9,7 @@ use hbb_common::{bail, get_time, sodiumoxide::crypto::hash::sha256, ResultType};
 pub struct LoginProof {
     pub password: Vec<u8>,
     pub challenge: String,
+    pub direct_ip_binding: Vec<u8>,
     pub salt: String,
     pub token: Vec<u8>,
     pub legacy: Option<[u8; TOKEN_BYTES]>,
@@ -21,6 +22,7 @@ impl LoginProof {
         Ok(Self {
             password: request.password.to_vec(),
             challenge: hash.challenge.clone(),
+            direct_ip_binding: hash.direct_ip_binding.to_vec(),
             salt: hash.salt.clone(),
             token,
             legacy: super::legacy::verifier(

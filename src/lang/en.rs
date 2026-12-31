@@ -299,5 +299,9 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("unicode-input-tip", "Capture Unicode text sent by tools such as KeePassXC Auto-Type. Requires input source 1."),
         ("ip_blacklist_tip", "Blocked IPs and CIDR subnets are denied even if whitelisted."),
         ("mcp-server-tip", "Let MCP clients such as Claude control remote computers through RustDesk. The client starts RustDesk with --mcp; no network port is opened. Every connection and control request needs your approval."),
+        ("require-direct-ip-encryption-tip", "When enabled, devices that cannot encrypt direct IP connections, such as those with an official or older version, cannot connect by IP address."),
+        ("direct-ip-new-device-tip", "You are connecting to this device by its IP address for the first time. On the remote device, open Settings > About and compare the fingerprint with the one below. Continue only if they match."),
+        ("direct-ip-key-changed-tip", "This device has a different key than last time. RustDesk may have been reinstalled on it, the address may now belong to another device, or someone may be intercepting the connection. On the remote device, open Settings > About and compare the fingerprint with the one below. Continue only if they match."),
+        ("direct-ip-not-encrypted-tip", "Connections to this device were encrypted before, but this one is not. Another version may have been installed on it, or someone may be intercepting the connection. Continue without encryption?"),
     ].iter().cloned().collect();
 }

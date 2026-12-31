@@ -848,5 +848,12 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Take over", ""),
         ("mcp-server-tip", ""),
         ("An MCP client wants to connect to {} and take initial control. Your input is blocked until you take over. Allow?", ""),
+        ("Require encryption for direct IP access", "Verschlüsselung für direkten IP-Zugriff verlangen"),
+        ("require-direct-ip-encryption-tip", "Wenn aktiviert, können sich Geräte, die direkte IP-Verbindungen nicht verschlüsseln, etwa mit einer offiziellen oder älteren Version, nicht über die IP-Adresse verbinden."),
+        ("Confirm the remote device", "Entferntes Gerät bestätigen"),
+        ("direct-ip-new-device-tip", "Sie verbinden sich zum ersten Mal über die IP-Adresse mit diesem Gerät. Öffnen Sie auf dem entfernten Gerät Einstellungen > Über und vergleichen Sie den Fingerabdruck mit dem unten angezeigten. Fahren Sie nur fort, wenn sie übereinstimmen."),
+        ("direct-ip-key-changed-tip", "Dieses Gerät hat einen anderen Schlüssel als beim letzten Mal. Möglicherweise wurde RustDesk dort neu installiert, die Adresse gehört jetzt zu einem anderen Gerät oder jemand fängt die Verbindung ab. Öffnen Sie auf dem entfernten Gerät Einstellungen > Über und vergleichen Sie den Fingerabdruck mit dem unten angezeigten. Fahren Sie nur fort, wenn sie übereinstimmen."),
+        ("direct-ip-not-encrypted-tip", "Verbindungen zu diesem Gerät waren bisher verschlüsselt, diese ist es nicht. Möglicherweise wurde dort eine andere Version installiert oder jemand fängt die Verbindung ab. Ohne Verschlüsselung fortfahren?"),
+        ("The remote device accepts only encrypted direct IP connections", "Das entfernte Gerät akzeptiert nur verschlüsselte direkte IP-Verbindungen"),
     ].iter().cloned().collect();
 }

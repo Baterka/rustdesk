@@ -484,6 +484,10 @@ pub struct Connection<'a> {
     tx_post_seq: mpsc::UnboundedSender<(String, Value)>,
     conn_audit_primary_auth: ConnAuditPrimaryAuth,
     conn_audit_two_factor: ConnAuditTwoFactor,
+    // Encryption of a direct IP connection, see `direct_ip`.
+    direct_ip_offer: Option<crate::direct_ip::Offer>,
+    direct_ip_proof: Vec<u8>,
+    only_encrypted: bool,
     // Tracks read job IDs delegated to CM process.
     // When a read job is delegated to CM (via FS::ReadFile), the job id is added here.
     // Used to filter stale responses (FileBlockFromCM, FileReadDone, etc.) for
@@ -593,6 +597,7 @@ impl Connection<'_> {
             control_permissions,
             controlled_context,
             is_kcp,
+            is_direct_ip,
         } = meta;
         // Android is not supported yet, so we always set control_permissions to None.
         #[cfg(target_os = "android")]
@@ -601,9 +606,13 @@ impl Connection<'_> {
         let _raii_control_permissions_id =
             raii::ControlPermissionsID::new(id, &control_permissions);
         let salt = Config::get_effective_permanent_password_salt();
+        let direct_ip_offer = is_direct_ip
+            .then(crate::direct_ip::Offer::new)
+            .flatten();
         let hash = Hash {
             salt,
             challenge: Config::get_auto_password(6),
+            direct_ip_offer: direct_ip_offer.as_ref().map(|x| x.message()).into(),
             ..Default::default()
         };
         let (tx_from_cm_holder, mut rx_from_cm) = mpsc::unbounded_channel::<ipc::Data>();
@@ -723,6 +732,13 @@ impl Connection<'_> {
             terminal_generic_service: None,
             conn_audit_primary_auth: ConnAuditPrimaryAuth::None,
             conn_audit_two_factor: ConnAuditTwoFactor::None,
+            direct_ip_offer,
+            direct_ip_proof: Vec::new(),
+            only_encrypted: is_direct_ip
+                && config::option2bool(
+                    keys::OPTION_ALLOW_ONLY_ENCRYPTED_DIRECT_ACCESS,
+                    &Config::get_option(keys::OPTION_ALLOW_ONLY_ENCRYPTED_DIRECT_ACCESS),
+                ),
         };
         let addr = hbb_common::try_into_v4(addr);
         if !conn.on_open(addr).await {
@@ -2096,6 +2112,7 @@ impl Connection<'_> {
         #[allow(unused_mut)]
         let mut username = crate::platform::get_active_username();
         let mut res = LoginResponse::new();
+        res.direct_ip_proof = std::mem::take(&mut self.direct_ip_proof).into();
         let mut pi = PeerInfo {
             username: username.clone(),
             version: VERSION.to_owned(),
@@ -2714,18 +2731,26 @@ impl Connection<'_> {
         self.input_key(key_event, true);
     }
 
-    fn verify_h1(&self, h1: &[u8]) -> bool {
-        let mut hasher2 = Sha256::new();
-        hasher2.update(h1);
-        hasher2.update(self.hash.challenge.as_bytes());
+    fn verify_h1(&mut self, h1: &[u8]) -> bool {
+        let expected = crate::direct_ip::login_password(h1, &self.hash);
         // A normal `==` on slices may short-circuit on the first mismatch, which can leak how many leading
         // bytes matched via timing. In typical remote scenarios this is difficult to exploit due to network
         // jitter, changing challenges, and login attempt throttling, but a constant-time comparison here is
         // low-cost defensive programming.
-        constant_time_eq(&hasher2.finalize()[..], &self.lr.password[..])
+        let ok = !expected.is_empty() && constant_time_eq(&expected, &self.lr.password[..]);
+        if ok && !self.hash.direct_ip_binding.is_empty() {
+            self.direct_ip_proof = crate::direct_ip::host_proof(
+                h1,
+                &self.hash.challenge,
+                &self.hash.direct_ip_binding,
+            )
+            .map(|x| x.to_vec())
+            .unwrap_or_default();
+        }
+        ok
     }
 
-    fn validate_password_plain(&self, password: &str) -> bool {
+    fn validate_password_plain(&mut self, password: &str) -> bool {
         if password.is_empty() {
             return false;
         }
@@ -2737,7 +2762,7 @@ impl Connection<'_> {
         self.verify_h1(&h1_plain[..])
     }
 
-    fn validate_password_storage(&self, storage: &str) -> bool {
+    fn validate_password_storage(&mut self, storage: &str) -> bool {
         if storage.is_empty() {
             return false;
         }
@@ -2752,7 +2777,7 @@ impl Connection<'_> {
         self.validate_password_plain(storage)
     }
 
-    fn validate_preset_password_storage(&self, storage: &str, salt: &str) -> bool {
+    fn validate_preset_password_storage(&mut self, storage: &str, salt: &str) -> bool {
         if salt.is_empty() {
             return self.validate_password_plain(storage);
         }
@@ -3089,6 +3114,30 @@ impl Connection<'_> {
                 log::info!("receive close reason: {}", s);
                 self.on_close("Peer close", true).await;
                 raii::AuthedConnID::check_remove_session(self.inner.id(), self.session_key());
+                return false;
+            }
+        }
+        if !matches!(msg.union, Some(message::Union::TestDelay(_))) {
+            // The controller takes the offer with its first message or not at all.
+            let offer = self.direct_ip_offer.take();
+            if let (Some(offer), Some(message::Union::PublicKey(reply))) = (offer, &msg.union) {
+                return match offer.accept(reply, self.stream).await {
+                    Ok(binding) => {
+                        // The password is checked for this connection from now on.
+                        self.hash.direct_ip_binding = binding.to_vec().into();
+                        true
+                    }
+                    Err(err) => {
+                        self.on_close(&err.to_string(), true).await;
+                        false
+                    }
+                };
+            }
+            if self.only_encrypted && !self.stream.is_secured() {
+                self.send_login_error_before_close(
+                    "The remote device accepts only encrypted direct IP connections",
+                )
+                .await;
                 return false;
             }
         }
@@ -7583,10 +7632,6 @@ mod test {
     #[allow(unused)]
     use super::*;
 
-    // The registry is process-global and the harness runs tests in parallel threads, so every
-    // test that admits connections holds this first; a poisoned lock is still a lock.
-    static UNAUTHORIZED_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
     fn unauthorized_count() -> usize {
         UNAUTHORIZED_CONNS.lock().unwrap().len()
     }
@@ -7756,7 +7801,7 @@ mod test {
 
     #[test]
     fn test_unauthorized_admission_is_per_address() {
-        let _serial = UNAUTHORIZED_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let _serial = crate::server::unauthorized_tests_lock();
         let a: IpAddr = "203.0.113.1".parse().unwrap();
         let b: IpAddr = "203.0.113.2".parse().unwrap();
         let held: Vec<_> = (0..MAX_UNAUTHORIZED_CONNS_PER_ADDR as i32)
@@ -7793,7 +7838,7 @@ mod test {
     // a timer tick, so the live count never exceeds the limit and a place opens only then.
     #[tokio::test]
     async fn test_unauthorized_limit_bounds_live_handshakes() {
-        let _serial = UNAUTHORIZED_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let _serial = crate::server::unauthorized_tests_lock();
         let server = crate::server::new_for_test();
         let mut controllers = Vec::new();
         let mut handshakes = Vec::new();
@@ -7855,7 +7900,7 @@ mod test {
     #[tokio::test]
     async fn test_unauthorized_frame_is_refused_on_its_header() {
         use hbb_common::tokio::io::AsyncWriteExt;
-        let _serial = UNAUTHORIZED_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let _serial = crate::server::unauthorized_tests_lock();
         let server = crate::server::new_for_test();
         let listener = hbb_common::tcp::new_listener("127.0.0.1:0", false)
             .await
