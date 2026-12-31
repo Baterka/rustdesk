@@ -848,5 +848,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Take over", "接管"),
         ("mcp-server-tip", "允许 Claude 等 MCP 客户端通过 RustDesk 控制远程电脑。客户端以 --mcp 参数启动 RustDesk，不开放网络端口；每次连接和控制请求都需要你的批准。"),
         ("An MCP client wants to connect to {} and take initial control. Your input is blocked until you take over. Allow?", "MCP 客户端想要连接到 {} 并获得初始控制权。在您接管前，您的输入将被阻止。是否允许？"),
+        ("Direct IP access only", "仅允许 IP 直接访问"),
+        ("direct-ip-access-only-tip", "启用后，本设备不会在 ID 服务器上注册，其他人只能通过其 IP 地址访问本设备。您仍可以通过 ID 连接其他设备。"),
     ].iter().cloned().collect();
 }

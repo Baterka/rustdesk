@@ -848,5 +848,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Take over", ""),
         ("mcp-server-tip", ""),
         ("An MCP client wants to connect to {} and take initial control. Your input is blocked until you take over. Allow?", ""),
+        ("Direct IP access only", "Vain suora IP-yhteys"),
+        ("direct-ip-access-only-tip", "Kun tämä on käytössä, laite ei rekisteröidy ID-palvelimelle, joten muut voivat yhdistää siihen vain sen IP-osoitteella. Voit edelleen yhdistää muihin laitteisiin ID:llä."),
     ].iter().cloned().collect();
 }
